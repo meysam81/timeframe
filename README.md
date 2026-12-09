@@ -1,252 +1,181 @@
-# TimeFrame
+<h1 align="center">timeframe</h1>
 
-[![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen.svg)](https://developer.mend.io/github/meysam81/timeframe)
-[![codecov](https://codecov.io/gh/meysam81/timeframe/branch/main/graph/badge.svg?token=NM0LMWP0X2)](https://codecov.io/gh/meysam81/timeframe)
-[![License](https://img.shields.io/github/license/meysam81/timeframe)](./LICENSE)
-[![Stars](https://img.shields.io/github/stars/meysam81/timeframe?label=GitHub%20stars&style=flat)](https://github.com/meysam81/timeframe/stargazers)
-[![Downloads](https://img.shields.io/pypi/dm/timeframe)](https://pypi.org/project/timeframe/)
-[![Open Issues](https://img.shields.io/github/issues-raw/meysam81/timeframe)](https://github.com/meysam81/timeframe/issues)
-[![Open PRs](https://img.shields.io/github/issues-pr-raw/meysam81/timeframe)](https://github.com/meysam81/timeframe/pulls)
-[![Contributors](https://img.shields.io/github/contributors/meysam81/timeframe)](https://github.com/meysam81/timeframe/graphs/contributors)
-[![Version](https://img.shields.io/pypi/v/timeframe)](https://pypi.org/project/timeframe/)
-[![Python](https://img.shields.io/pypi/pyversions/timeframe)](https://pypi.org/project/timeframe/)
-[![Wheel](https://img.shields.io/pypi/wheel/timeframe)](https://pypi.org/project/timeframe/)
-[![Repo Size](https://img.shields.io/github/repo-size/meysam81/timeframe)](https://github.com/meysam81/timeframe/)
-[![Code Size](https://img.shields.io/github/languages/code-size/meysam81/timeframe)](https://github.com/meysam81/timeframe/)
+<p align="center">
+  <strong>A span of time between two datetimes as a Python object that can tell you whether it contains, overlaps, merges with or is cut by another one, so you stop hand-writing interval comparisons.</strong>
+</p>
 
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+<p align="center">
+  <a href="https://github.com/meysam81/timeframe/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/meysam81/timeframe/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square"></a>
+  <a href="https://github.com/meysam81/timeframe/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/meysam81/timeframe?label=release&logo=github&style=flat-square"></a>
+  <a href="https://github.com/meysam81/timeframe/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/meysam81/timeframe?style=flat-square"></a>
+  <a href="https://developer.mend.io/github/meysam81/timeframe"><img alt="Renovate" src="https://img.shields.io/badge/renovate-enabled-1f8b4c?logo=renovatebot&logoColor=white&style=flat-square"></a>
+  <br>
+  <a href="https://pypi.org/project/timeframe/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/timeframe?logo=pypi&logoColor=white&style=flat-square"></a>
+  <a href="https://pypi.org/project/timeframe/"><img alt="Supported Python versions" src="https://img.shields.io/pypi/pyversions/timeframe?logo=python&logoColor=white&style=flat-square"></a>
+  <a href="https://codecov.io/gh/meysam81/timeframe"><img alt="Coverage" src="https://img.shields.io/codecov/c/github/meysam81/timeframe?style=flat-square&logo=codecov&logoColor=white"></a>
+</p>
 
-- [TimeFrame](#timeframe)
-  - [Introduction](#introduction)
-  - [Install](#install)
-  - [Examples](#examples)
-    - [Inclusion](#inclusion)
-      - [New API](#new-api)
-      - [Deprecated](#deprecated)
-    - [Duration](#duration)
-    - [Comparison](#comparison)
-    - [Overlap](#overlap)
-    - [Summation (union)](#summation-union)
-    - [Minus](#minus)
-  - [Acknowledgment](#acknowledgment)
-  - [Contribution](#contribution)
-  - [Stargazers over time](#stargazers-over-time)
+The standard library gives you `datetime` and `timedelta` but no object for an interval. So "does
+this booking overlap that one", "what is left of this window after removing that one" and "how long
+is the union of these two" end up as hand-written comparisons every time. `TimeFrame` holds a start
+and an end and answers those with `in`, `*`, `+` and `-`. It has no dependencies.
 
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+## Quick start
 
-
-## Introduction
-
-This package makes the following calculations on `datetime`:
-
-* Adding two time frames, resulting in one bigger time frame or two disjoint one.
-* Multiplying two time frames, resuling in either an overlapped time frame or
-an empty one, depending on the two time frames.
-* Substracting two time frames, resuling in one or several time frames.
-
-## Install
-
-Installing the package is as simple as running the following command inside
-your terminal:
-
-```bash
+```sh
 pip install timeframe
 ```
 
-## Examples
-
-**NOTE**: You can always take a look at the test cases in the [tests](./test)
-directory to get a sense of how to use the package, but consider the below
-examples first, because it's fairly easy to use.
-
-You need to import `datetime` as well as `TimeFrame`:
-
 ```python
-from datetime import datetime
-from timeframe import TimeFrame
+>>> from datetime import datetime
+>>> from timeframe import TimeFrame
+>>> shift = TimeFrame(datetime(2021, 1, 26, 19), datetime(2021, 1, 26, 20))
+>>> meeting = TimeFrame(datetime(2021, 1, 26, 19, 30), datetime(2021, 1, 26, 19, 40))
+>>> meeting in shift
+True
+>>> shift - meeting
+2021-01-26T19:00:00#2021-01-26T19:29:59.999999
+2021-01-26T19:40:00.000001#2021-01-26T20:00:00
 ```
 
-### Inclusion
+The last line is what is left of the shift once the meeting is removed: two frames. The
+microsecond offsets are explained under [Subtraction](#subtraction).
 
-#### New API
+## Operations
+
+The examples below continue that session under shorter names, with a third frame added. Their
+output is what the release on PyPI prints.
 
 ```python
->>> tf1 = TimeFrame(datetime(2021, 1, 1), datetime(2021, 1, 2))
->>> tf2 = TimeFrame(datetime(2021, 1, 1, 12), datetime(2021, 1, 1, 13))
+>>> tf1, tf2 = shift, meeting
+>>> tf3 = TimeFrame(datetime(2021, 1, 26, 19, 45), datetime(2021, 1, 26, 21, 30))
+```
+
+| You want                               | Write             | You get                              |
+| -------------------------------------- | ----------------- | ------------------------------------ |
+| Is a datetime or frame inside another  | `x in tf`         | `bool`                               |
+| How long it is                         | `tf.duration`     | seconds, as a `float`                |
+| The overlap of two frames              | `a * b`           | a frame, or an empty frame           |
+| The union of two frames                | `a + b`           | one frame, or a `BatchTimeFrame`     |
+| What is left of `a` after removing `b` | `a - b`           | a frame, a `BatchTimeFrame` or empty |
+| Is one entirely after the other        | `a > b`, `a >= b` | `bool`                               |
+
+### Inclusion and duration
+
+```python
 >>> tf2 in tf1
 True
-```
-
-#### Deprecated
-
-This implies whether or not one time frame includes another; it can also be
-used to check if a `datetime` is inside one `TimeFrame`.
-
-When you want to check if a `datetime` is inside a `TimeFrame`:
-
-```python
-tf1 = TimeFrame(datetime(2021, 1, 26, 19), datetime(2021, 1, 26, 20))
-tf1.includes(datetime(2021, 1, 26, 19, 30))
-# output: True
-```
-
-When You want to check if an instance of `TimeFrame` is inside another one:
-
-```python
-tf2 = TimeFrame(datetime(2021, 1, 26, 19, 30), datetime(2021, 1, 26, 19, 40))
-tf1.includes(tf2)
-# output: True
-```
-
-```python
-tf3 = TimeFrame(datetime(2021, 1, 26, 19, 45), datetime(2021, 1, 26, 21, 30))
-tf1.includes(tf3)
-# output: False
-```
-
-### Duration
-
-`TimeFrame` has a property named `duration` which can be used to retrieve the
-total amount of seconds that `TimeFrame` has:
-
-```python
-tf1.duration
-# output: 3600.0
-```
-
-```python
-tf2.duration
-# output: 600.0
-```
-
-```python
-tf3.duration
-# output: 6300.0
+>>> tf3 in tf1
+False
+>>> datetime(2021, 1, 26, 19, 30) in tf1
+True
+>>> tf1.duration
+3600.0
+>>> tf3.duration
+6300.0
 ```
 
 ### Comparison
 
-You can always compare two `TimeFrame` to see if one is greater than the other or not.
-This comparison is based on the `end` of one `TimeFrame` and the `start` of the other.
+`a > b` is true only when `a` starts after `b` ends, so two frames that overlap are not greater
+than each other. `a >= b` is true when `a` is after `b` or overlaps it.
 
 ```python
-tf1 > tf2
-# output: False
-```
-
-```python
-tf3 > tf2
-# output: True
-```
-
-You can also compare equality using either greater-equal sign, or a simple equal.
-
-```python
-tf1 == tf2
-# output: False
-```
-
-```python
-tf3 >= tf2
-# output: True
+>>> tf1 > tf2
+False
+>>> tf3 > tf2
+True
+>>> tf3 >= tf2
+True
+>>> tf1 == tf2
+False
 ```
 
 ### Overlap
 
-When you want to know how much two time frames have in common, use multiply sign:
-
 ```python
-tf1 * tf2
-# output: 2021-01-26T19:30:00#2021-01-26T19:40:00
+>>> tf1 * tf2
+2021-01-26T19:30:00#2021-01-26T19:40:00
+>>> (tf1 * tf2).duration
+600.0
+>>> tf2 * tf3
+Empty TimeFrame
+>>> (tf2 * tf3).duration
+0.0
 ```
 
-```python
-tf2 * tf3
-# output: Empty TimeFrame
-```
+### Union
 
-You can also check their duration as well:
+Frames that overlap or touch merge into one. Frames with a gap between them come back as a
+`BatchTimeFrame`, which you can iterate and ask for its `duration`.
 
 ```python
-(tf1 * tf2).duration
-# output: 600.0
+>>> tf1 + tf2
+2021-01-26T19:00:00#2021-01-26T20:00:00
+>>> tf1 + tf3
+2021-01-26T19:00:00#2021-01-26T21:30:00
+>>> (tf1 + tf3).duration
+9000.0
+>>> tf2 + tf3
+2021-01-26T19:30:00#2021-01-26T19:40:00
+2021-01-26T19:45:00#2021-01-26T21:30:00
+>>> (tf2 + tf3).duration
+6900.0
 ```
+
+### Subtraction
+
+`a - b` removes the part of `a` that `b` covers. The result is the frame itself when they do not
+overlap, an empty frame when `b` covers all of `a`, and a `BatchTimeFrame` when `b` sits in the
+middle and splits `a` in two.
 
 ```python
-(tf2 * tf3).duration
-# output: 0.0
+>>> tf1 - tf2
+2021-01-26T19:00:00#2021-01-26T19:29:59.999999
+2021-01-26T19:40:00.000001#2021-01-26T20:00:00
+>>> (tf1 - tf2).duration
+2999.999998
+>>> tf2 - tf3 == tf2
+True
+>>> tf2 - tf1
+Empty TimeFrame
 ```
 
-### Summation (union)
+The cut points are one microsecond away from `b`, so the result never shares an endpoint with `b`.
+That is why the two pieces end at `19:29:59.999999` and start at `19:40:00.000001`, and why their
+duration is 2 microseconds short of the 3000 seconds you might expect. The same one microsecond
+trim applies when `b` only overlaps one side of `a`.
 
-The summation sign is used to get the union of two time frames:
+## Edge cases
 
-```python
-tf1 + tf2
-# output: 2021-01-26T19:00:00#2021-01-26T20:00:00
-```
+- **Ends are inclusive for containment, exclusive for overlap.** A frame contains its own start
+  and end, and `a in b` holds when `a` has the same bounds as `b`. Two frames that only touch
+  (one ends where the next starts) have an empty overlap, merge under `+`, and are returned
+  unchanged by `-`.
+- **Empty frames.** An empty overlap or difference prints as `Empty TimeFrame` and has a
+  `duration` of `0.0`. It is truthy, so test `duration`, not `if overlap:`. Its class is private,
+  so do not import it. `tf + empty` and `tf - empty` return `tf`.
+- **Zero length is allowed, backwards is not.** `TimeFrame(t, t)` works and has a duration of
+  `0.0`. A start after the end raises `ValueError`.
+- **Timezones.** Aware datetimes are compared by instant, so `10:00+02:00` and `08:00+00:00` are
+  the same moment. The result keeps the `tzinfo` of the datetime it took. Mixing naive and aware
+  datetimes in one operation raises `TypeError` ("can't compare offset-naive and offset-aware
+  datetimes"), except `==`, which returns `False`.
+- **`includes()` is deprecated.** `tf.includes(x)` still exists and emits a `DeprecationWarning`
+  (since 2.0.0). Use `x in tf`, which also differs on edges: `tf.includes(tf)` is `False` because
+  `includes` wants a frame strictly inside, while `tf in tf` is `True`.
 
-```python
-(tf1 + tf2).duration
-# output: 3600.0
-```
+## Contributing and security
 
-```python
-tf1 + tf3
-# output: 2021-01-26T19:00:00#2021-01-26T21:30:00
-```
+Bug reports and fixes are welcome: [CONTRIBUTING.md](https://github.com/meysam81/timeframe/blob/main/CONTRIBUTING.md)
+covers the setup. Please report vulnerabilities privately, as
+[SECURITY.md](https://github.com/meysam81/timeframe/blob/main/SECURITY.md) describes.
 
-```python
-(tf1 + tf3).duration
-# output: 9000.0
-```
+## License
 
-### Minus
+[MIT](https://github.com/meysam81/timeframe/blob/main/LICENSE).
 
-You can also substract one time frame from the other, which will ultimately
-result in either two disjoint time frames, or one unified time frame, depending
-on the time frames.
+---
 
-```python
-tf1 - tf2
-# output:
-# 2021-01-26T19:00:00#2021-01-26T19:29:59.999999
-# 2021-01-26T19:40:00.000001#2021-01-26T20:00:00
-```
-
-```python
-(tf1 - tf2).duration
-# output: 2999.999998
-```
-
-Substracting two disjoint time frames will return the first time frame as a result.
-
-```python
-tf2 - tf3
-# output: 2021-01-26T19:30:00#2021-01-26T19:40:00
-```
-
-```python
-(tf2 - tf3).duration
-# output: 600.0
-```
-
-```python
-(tf2 - tf3) == tf2
-# output: True
-```
-
-## Acknowledgment
-
-Thank you for showing interest in this package. Feel free to contact me if you
-feel like it. 🥂
-
-## Contribution
-
-Any contribution of any size is greatly appreciated. Feel free to open a PR or
-issue in the github page at any time. 🤗
-
-## Stargazers over time
-
-[![Star History Chart](https://api.star-history.com/svg?repos=meysam81/timeframe&type=Date)](https://star-history.com/#meysam81/timeframe&Date)
+If timeframe saved you an interval comparison, a [star](https://github.com/meysam81/timeframe)
+helps other people find it.
