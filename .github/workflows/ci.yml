@@ -18,7 +18,8 @@ env:
 jobs:
   tests:
     if: contains(fromJson('["push", "pull_request"]'), github.event_name) && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # ubuntu-latest is now 26.04, for which setup-python has no Python 3.8 or 3.9 build.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
