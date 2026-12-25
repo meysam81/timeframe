@@ -5,8 +5,8 @@
   ],
   "packageRules": [
     {
-      "allowedVersions": "<25",
-      "description": "The tests job runs Python 3.8 and 3.9, and GitHub builds those only for runner images up to ubuntu-24.04",
+      "allowedVersions": "/^24\\./",
+      "description": "The tests job runs Python 3.8 and 3.9, and GitHub builds those only for runner images up to ubuntu-24.04. A regex, because Renovate cannot compare versions like 24.04 against a range",
       "matchDatasources": [
         "github-runners"
       ],
