@@ -5,14 +5,14 @@
   ],
   "packageRules": [
     {
+      "allowedVersions": "<25",
       "description": "The tests job runs Python 3.8 and 3.9, and GitHub builds those only for runner images up to ubuntu-24.04",
       "matchDatasources": [
         "github-runners"
       ],
       "matchPackageNames": [
         "ubuntu"
-      ],
-      "allowedVersions": "<25"
+      ]
     }
   ]
 }
