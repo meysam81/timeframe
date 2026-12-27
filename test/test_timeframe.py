@@ -137,6 +137,12 @@ def test_timeframe_inclusion_check_with_in_keyword_to_batch_timeframe(faker):
     assert BatchTimeFrame([TimeFrame(dt3, dt4)]) in tf
 
 
+def test_timeframe_contains_the_empty_timeframe(empty_timeframe):
+    tf = TimeFrame(datetime(2021, 1, 18, 10), datetime(2021, 1, 18, 11))
+
+    assert empty_timeframe in tf
+
+
 def test_timeframe_inclusion_check_with_include_warns_deprecation(
     faker, random_timeframe
 ):
@@ -504,6 +510,37 @@ def test_timeframe_sub_from_subset_gives_a_batch_timeframe():
         [
             TimeFrame(tf1.start, datetime(2021, 1, 18, 22, 20)),
             TimeFrame(datetime(2021, 1, 18, 22, 40), tf1.end),
+        ]
+    )
+
+
+def test_timeframe_sub_batch_applies_a_later_cut_to_the_pieces_of_a_split():
+    start = datetime(2022, 3, 1, 12)
+    frame = TimeFrame(start, start + timedelta(hours=1))
+    split = TimeFrame(start + timedelta(minutes=10), start + timedelta(minutes=20))
+    trim = TimeFrame(start + timedelta(minutes=50), start + timedelta(minutes=90))
+    tick = timedelta(microseconds=1)
+
+    assert frame - BatchTimeFrame([split, trim]) == BatchTimeFrame(
+        [
+            TimeFrame(start, split.start - tick),
+            TimeFrame(split.end + tick, trim.start - tick),
+        ]
+    )
+
+
+def test_timeframe_sub_batch_splits_a_frame_more_than_once():
+    start = datetime(2022, 3, 1, 12)
+    frame = TimeFrame(start, start + timedelta(hours=1))
+    first = TimeFrame(start + timedelta(minutes=10), start + timedelta(minutes=20))
+    second = TimeFrame(start + timedelta(minutes=30), start + timedelta(minutes=40))
+    tick = timedelta(microseconds=1)
+
+    assert frame - BatchTimeFrame([first, second]) == BatchTimeFrame(
+        [
+            TimeFrame(start, first.start - tick),
+            TimeFrame(first.end + tick, second.start - tick),
+            TimeFrame(second.end + tick, frame.end),
         ]
     )
 

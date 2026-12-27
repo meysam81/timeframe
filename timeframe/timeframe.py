@@ -1,7 +1,6 @@
 import abc
 import warnings
 from datetime import datetime, timedelta
-from functools import reduce
 from typing import Iterable, Union
 
 INCLUDES_DEPRECATION_WARNING = (
@@ -358,7 +357,14 @@ class TimeFrame(BaseTimeFrame):
             raise TypeError(f"{tf} should be either a BaseTimeFrame")
 
         if isinstance(tf, BatchTimeFrame):
-            return reduce(TimeFrame.__sub__, tf, self)
+            # Each cut applies to what the cuts before it left: this frame, the
+            # pieces of a split frame, or nothing.
+            result: BaseTimeFrame = self
+            for cut in tf:
+                if isinstance(result, _Empty):
+                    break
+                result = result - cut
+            return result
 
         if isinstance(tf, _Empty):
             return self
