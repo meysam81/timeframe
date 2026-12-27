@@ -1,2 +1,6 @@
 [run]
 source=timeframe
+
+[report]
+# Measured at 100 % on main. The tests draw random frames, so two points of slack.
+fail_under = 98
