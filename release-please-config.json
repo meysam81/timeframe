@@ -53,7 +53,7 @@
         }
       ],
       "include-component-in-tag": false,
-      "release-type": "simple"
+      "release-type": "python"
     }
   }
 }

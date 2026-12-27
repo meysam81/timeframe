@@ -1,0 +1,53 @@
+name: scorecard
+
+# OpenSSF Scorecard grades the repository against the supply-chain checks a
+# consumer of a library would ask about: branch protection, pinned
+# dependencies, token permissions, static analysis, vulnerabilities. Findings
+# land in code scanning, and published results back the public score at
+# https://scorecard.dev/viewer/?uri=github.com/meysam81/timeframe.
+#
+# `publish_results` requires the job to stay within the shape Scorecard
+# verifies: no workflow-level env or defaults, write permissions limited to
+# security-events and id-token, and only the actions used below.
+# The triggers the action's README lists as supported: `push` and `schedule`.
+on:
+  schedule:
+    - cron: "29 5 * * 1"
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  analysis:
+    permissions:
+      # Upload the SARIF to code scanning.
+      security-events: write
+      # Sign the published results.
+      id-token: write
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - name: Upload the results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-${{ github.run_id }}
+          path: results.sarif
+          retention-days: 5
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif

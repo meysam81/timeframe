@@ -1,0 +1,121 @@
+name: release
+
+# release-please opens and maintains a release pull request. Merging it creates
+# the tag and the GitHub release; the same run then builds the package and
+# publishes it to PyPI (a tag pushed with the default token does not start
+# another workflow, so the build lives here and not on `push: tags`).
+#
+# If the publish fails, use "Re-run failed jobs". A full re-run finds the
+# release already created, reports `releases_created` as false and skips the
+# publish.
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+# Never cancel a release in flight.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      releases_created: ${{ steps.release-please.outputs.releases_created }}
+      tag_name: ${{ steps.release-please.outputs.tag_name }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - id: release-please
+        name: Release please
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+      # The release PR is opened with the App's token: a PR opened with the
+      # workflow's own token starts no workflows, so the required ci-gate never
+      # reports on it. Tags and releases stay on the workflow's token, so
+      # nothing that listens for them starts twice. Like the PR step, it may
+      # fail without failing the job: the tag above already happened, and the
+      # next push to main refreshes the PR.
+      - id: app
+        name: Token for the release PR
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Release please (update the release PR)
+        continue-on-error: true
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
+          token: ${{ steps.app.outputs.token || github.token }}
+
+  # Built in a job of its own, so the build tools never run next to the
+  # identity token that can publish.
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      # No cache in a job that produces what gets published (cache poisoning).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - name: Install build tools
+        run: pip install -U pip build twine
+      - name: Build the sdist and the wheel
+        run: python -m build
+      - name: Check the metadata PyPI will render
+        run: twine check --strict dist/*
+      # PyPI never lets a version be uploaded twice or replaced, so a build
+      # whose version is not the tag's stops here.
+      - name: The built version is the tag's
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: test -f "dist/timeframe-${TAG#v}-py3-none-any.whl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/timeframe/
+    permissions:
+      # PyPI Trusted Publishing: no stored token. PyPI trusts this workflow
+      # file in the `pypi` environment of this repository.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
