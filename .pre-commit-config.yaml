@@ -1,19 +1,15 @@
 ci:
-  autofix_commit_msg: |
-    [pre-commit.ci] auto fixes from pre-commit.com hooks
-
-    [skip ci]
+  # No "[skip ci]" in these messages: ci-gate is a required check, and a commit
+  # that skips CI leaves it unreported, which blocks the merge.
+  autofix_commit_msg: "[pre-commit.ci] auto fixes from pre-commit.com hooks"
   autofix_prs: true
-  autoupdate_commit_msg: |
-    [pre-commit.ci] pre-commit autoupdate
-
-    [skip ci]
+  autoupdate_commit_msg: "[pre-commit.ci] pre-commit autoupdate"
   autoupdate_schedule: weekly
   submodules: false
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:
       - id: check-added-large-files
         args: ["--maxkb=800"]
@@ -25,24 +21,16 @@ repos:
         args:
           - --allow-multiple-documents
       - id: detect-private-key
-        exclude: |
-          (?x)^(
-          )$
       - id: detect-aws-credentials
         args:
           - --allow-missing-credentials
       - id: end-of-file-fixer
-        exclude: |
-          (?x)^(
-          )$
       - id: name-tests-test
       - id: file-contents-sorter
       - id: requirements-txt-fixer
       - id: sort-simple-yaml
       - id: trailing-whitespace
       - id: fix-byte-order-marker
-      - id: check-builtin-literals
-      - id: check-case-conflict
       - id: check-builtin-literals
       - id: check-case-conflict
       - id: check-docstring-first
@@ -53,7 +41,6 @@ repos:
       - id: check-xml
       - id: debug-statements
       - id: destroyed-symlinks
-      - id: fix-byte-order-marker
       - id: forbid-new-submodules
       - id: forbid-submodules
       - id: mixed-line-ending
@@ -61,13 +48,14 @@ repos:
         args:
           - --autofix
   - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    rev: v9.27.0
+    rev: 1f1ac45c93d1c2ce36b71330252c489a5f4f2724 # frozen: v9.27.0
     hooks:
       - id: commitlint
+        language: node
         stages: [commit-msg]
-        additional_dependencies: ["@commitlint/config-conventional"]
+        additional_dependencies: ["@commitlint/config-conventional@21.3.0"]
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
     hooks:
       - id: ruff
         args:
@@ -75,6 +63,6 @@ repos:
           - --select=I
       - id: ruff-format
   - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # frozen: v1.7.12
     hooks:
       - id: actionlint

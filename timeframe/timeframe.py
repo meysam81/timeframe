@@ -171,9 +171,15 @@ class BatchTimeFrame(BaseTimeFrame):
         result = list(self)
 
         for candidate in candidates:
-            for index, current_timeframe in enumerate(result):
-                if candidate._has_common_ground(current_timeframe):
-                    result[index] = current_timeframe - candidate
+            remaining = []
+            for current_timeframe in result:
+                difference = current_timeframe - candidate
+                if isinstance(difference, BatchTimeFrame):
+                    # A later candidate may cut either piece of a split frame.
+                    remaining.extend(difference)
+                elif isinstance(difference, TimeFrame):
+                    remaining.append(difference)
+            result = remaining
 
         return BatchTimeFrame(result)
 

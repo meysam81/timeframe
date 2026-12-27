@@ -33,7 +33,20 @@ disjoint spans, the result of a union or difference that leaves a gap) and a pri
 - Keep a pull request to one change, with tests for what it changes.
 - Write commit messages as [Conventional Commits](https://www.conventionalcommits.org)
   (`fix: ...`, `feat: ...`): releases and the changelog are generated from them.
-- Code is formatted by ruff through [pre-commit](https://pre-commit.com).
+- Code is formatted by ruff through [pre-commit](https://pre-commit.com). Run `pre-commit install`
+  once and it checks each commit.
+
+## What runs on your pull request
+
+Every pull request has to pass before it can merge:
+
+- the tests on Python 3.8 to 3.14, with coverage that may not drop under 98 %;
+- the pre-commit hooks (ruff and the file checks);
+- a build of the package, installed and imported from the wheel;
+- scans for leaked secrets, known-vulnerable dependencies and unsafe workflow changes.
+
+A pull request from a fork runs with a read-only token and no secrets. Its checks start once the
+maintainer has approved the run, so they can stay pending for a while after you push.
 
 ## License
 

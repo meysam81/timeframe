@@ -445,6 +445,33 @@ def test_batch_timeframe_subtract_two_instances_successfully():
     assert btf2.duration == btf1.duration
 
 
+def test_batch_subtraction_splits_a_frame():
+    frame = TimeFrame(datetime(2022, 3, 1, 12), datetime(2022, 3, 1, 13))
+    cut = TimeFrame(datetime(2022, 3, 1, 12, 30), datetime(2022, 3, 1, 12, 45))
+    batch = BatchTimeFrame([frame])
+
+    expected = frame - cut
+    assert batch - cut == expected
+    assert batch - BatchTimeFrame([cut]) == expected
+    assert list(batch) == [frame]
+
+
+def test_batch_subtraction_applies_later_cuts_to_split_pieces():
+    start = datetime(2022, 3, 1, 12)
+    end = datetime(2022, 3, 1, 13)
+    first = TimeFrame(start + timedelta(minutes=10), start + timedelta(minutes=20))
+    second = TimeFrame(start + timedelta(minutes=30), start + timedelta(minutes=45))
+    extra = TimeFrame(datetime(2022, 3, 1, 14), datetime(2022, 3, 1, 15))
+    batch = BatchTimeFrame([TimeFrame(start, end), extra])
+    tick = timedelta(microseconds=1)
+
+    assert list(batch - BatchTimeFrame([first, second, extra])) == [
+        TimeFrame(start, first.start - tick),
+        TimeFrame(first.end + tick, second.start - tick),
+        TimeFrame(second.end + tick, end),
+    ]
+
+
 def test_batch_timeframe_subtract_with_timeframe_successfully():
     tf1 = TimeFrame(datetime(2021, 1, 18, 10), datetime(2021, 1, 18, 11))
     tf2 = TimeFrame(datetime(2021, 1, 18, 12), datetime(2021, 1, 18, 14))

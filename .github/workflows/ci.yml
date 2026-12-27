@@ -1,25 +1,31 @@
 name: ci
 
+# Every pull request, from this repository or a fork, runs every job below with
+# a read-only token and no secrets. The weekly run catches a new release of a
+# test dependency breaking an unchanged tree: they are capped, not pinned.
 on:
   pull_request:
-    branches:
-      - main
   push:
     branches:
       - main
-    tags:
-      - "*"
   schedule:
     - cron: "45 10 * * 1"
 
-env:
-  PYTHON_VERSION: "3.x"
+permissions: {}
+
+# Superseded pull-request runs are cancelled; runs on main never are.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
-    if: contains(fromJson('["push", "pull_request"]'), github.event_name) && github.ref == 'refs/heads/main'
+  test:
+    name: test (${{ matrix.python-version }})
+    permissions:
+      contents: read
     # ubuntu-latest is now 26.04, for which setup-python has no Python 3.8 or 3.9 build.
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -30,158 +36,194 @@ jobs:
           - "3.11"
           - "3.12"
           - "3.13"
+          - "3.14"
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Prepare
-        run: |
-          pip install -U pip tox
-      - name: Run tests
-        run: tox -e py${{ matrix.python-version }}
-      - name: Coverage Report
-        if: github.ref == 'refs/heads/main'
+      - name: Install tox
+        run: pip install -U pip tox
+      # Fails under the coverage floor in .coveragerc.
+      - name: Test with the coverage floor
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: tox -e "py${PYTHON_VERSION}"
+      # The gate is the floor above. Codecov only draws the trend, and a pull
+      # request from a fork has no token to upload with.
+      - name: Upload coverage to Codecov
+        if: github.event_name == 'push'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: true
-          verbose: true
+          fail_ci_if_error: false
 
-  release-please:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+  lint:
+    name: lint
     permissions:
-      contents: write
-      packages: write
-      issues: write
-      pull-requests: write
-      id-token: write
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - name: Install pre-commit
+        run: pip install -U pip pre-commit
+      - name: Run every hook on every file
+        run: pre-commit run --all-files --show-diff-on-failure
+
+  # The same commands release.yml runs, so a release never meets a packaging
+  # error for the first time.
+  build:
+    name: build
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - name: Install build tools
+        run: pip install -U pip build twine
+      - name: Build the sdist and the wheel
+        run: python -m build
+      - name: Check the metadata PyPI will render
+        run: twine check --strict dist/*
+      - name: The wheel ships the package and nothing else
+        run: |
+          python - <<'EOF'
+          import glob
+          import sys
+          import zipfile
+
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          extra = [n for n in names if not n.startswith(("timeframe/", "timeframe-"))]
+          sys.exit(f"unexpected files in the wheel: {extra}" if extra else 0)
+          EOF
+      # Imported from outside the checkout, so it is the installed wheel that loads.
+      - name: Install the wheel and import it
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          venv/bin/python -c "import importlib.metadata, timeframe; print(importlib.metadata.version('timeframe'), timeframe.__file__)"
+
+  supply-chain:
+    name: supply-chain
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # renovate: docker=ghcr.io/gitleaks/gitleaks
+      GITLEAKS_VERSION: v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Setup python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Prepare
+          persist-credentials: false
+      - name: gitleaks
         run: |
-          pip install -U pip wheel setuptools
-      - name: Install goreleaser
-        run: |
-          echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
-          sudo apt update
-          sudo apt install -y goreleaser
-          goreleaser --version
-      - id: release-please
-        name: Release please
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
+            "ghcr.io/gitleaks/gitleaks:${GITLEAKS_VERSION}" git /repo --redact --no-banner --log-opts=HEAD
+      - uses: zizmorcore/zizmor-action@cc914d7f3750a2d13d75c7f184a1060aa0e9d482 # v0.6.4
         with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-      - if: steps.release-please.outputs.releases_created == 'true'
-        env:
-          PACKAGE_VERSION: ${{ steps.release-please.outputs.tag_name }}
-        name: Build package
-        run: |
-          python setup.py sdist bdist_wheel
-      - if: steps.release-please.outputs.releases_created == 'true'
-        name: Publish PyPi
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
+          advanced-security: "false"
 
-  linter:
-    if: contains(fromJson('["push", "pull_request"]'), github.event_name) && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - name: Prepare
-        run: |
-          pip install -U pip pre-commit
-      - name: Run linter
-        run: |
-          pre-commit run -a
-      - if: failure()
-        name: Commit linting changes
-        uses: EndBug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8 # v11.1.1
-        with:
-          message: "chore: lint 🚨"
-          new_branch: ${{ github.head_ref || github.ref_name }}
-
-  analyze:
-    if: contains(fromJson('["push", "pull_request", "schedule"]'), github.event_name) && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-
-    strategy:
-      fail-fast: false
-      matrix:
-        language: ["python"]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          languages: ${{ matrix.language }}
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          category: "/language:${{matrix.language}}"
-
+  # The job runs on every event so ci-gate never sees it skipped; the review
+  # itself needs a pull request to compare.
   dependency-review:
-    if: github.event_name == 'pull_request'
+    name: dependency-review
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: "Checkout Repository"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: "Dependency Review"
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: github.event_name == 'pull_request'
 
   trivy:
-    if: contains(fromJson('["push","pull_request","schedule"]'), github.event_name)
-    runs-on: ubuntu-latest
+    name: trivy
     permissions:
       contents: read
-      security-events: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Run Trivy vulnerability scanner in fs mode
-        uses: aquasecurity/trivy-action@8f28faec26515256b6d22074d1d2a8986f4cbd87 # master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the tree for HIGH and CRITICAL findings
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           exit-code: "1"
-          format: template
-          output: trivy-results.sarif
+          format: table
           scan-ref: .
           scan-type: fs
-          template: "@/contrib/sarif.tpl"
           trivy-config: trivy.yaml
-      - if: failure()
-        name: Upload Trivy results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+
+  # The one check the branch ruleset requires. It passes only when every job it
+  # needs succeeded (a skipped or cancelled job is a failure), and it refuses to
+  # pass when a job in this file is missing from `needs`, so a new job cannot
+  # ship ungated.
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - test
+      - lint
+      - build
+      - supply-chain
+      - dependency-review
+      - trivy
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sarif_file: trivy-results.sarif
-      - if: always()
-        name: Upload Trivy results to Github Artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-results
-          path: trivy-results.sarif
+          persist-credentials: false
+      - name: Every job in this workflow is gated
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          # Read first, so a yq that fails or reads nothing fails this step
+          # instead of yielding an empty list that gates nothing.
+          jobs=$(yq -r '.jobs | keys | .[]' .github/workflows/ci.yml)
+          if [ -z "$jobs" ]; then
+            echo "::error::ci-gate: could not read the job list of ci.yml"
+            exit 1
+          fi
+          missing=$(comm -23 \
+            <(grep -vxE 'ci-gate' <<<"$jobs" | sort) \
+            <(jq -r 'keys[]' <<<"$NEEDS" | sort))
+          if [ -n "$missing" ]; then
+            echo "::error::ci-gate: add these jobs to ci-gate's needs: ${missing//$'\n'/ }"
+            exit 1
+          fi
+      - name: Every needed job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS"
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            echo "::error::ci-gate: ${bad//$'\n'/ }"
+            exit 1
+          fi
