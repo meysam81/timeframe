@@ -41,7 +41,3 @@ def test_empty_timeframe_repr():
     tf2 = TimeFrame(datetime(2022, 10, 17), datetime(2022, 10, 18))
 
     assert repr(tf1 * tf2) == "Empty TimeFrame"
-
-
-def test_gate_proof_remove_me():
-    assert False, "throwaway: proves ci-gate goes red"
