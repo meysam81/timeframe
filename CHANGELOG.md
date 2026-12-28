@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.5](https://github.com/meysam81/timeframe/compare/v3.0.4...v3.0.5) (2026-12-28)
+
+
+### Build & Dependencies
+
+* **deps:** update pre-commit hook astral-sh/ruff-pre-commit to v0.17.7 ([#123](https://github.com/meysam81/timeframe/issues/123)) ([456c127](https://github.com/meysam81/timeframe/commit/456c12724b58e04ab61f5cba07a912e182cb3a79))
+* **deps:** update zizmorcore/zizmor-action action to v0.9.2 ([#124](https://github.com/meysam81/timeframe/issues/124)) ([6e2365b](https://github.com/meysam81/timeframe/commit/6e2365bc4e6e1b014873855c36e3fdc2a9b9521e))
+
 ## [3.0.4](https://github.com/meysam81/timeframe/compare/v3.0.3...v3.0.4) (2026-12-27)
 
 
