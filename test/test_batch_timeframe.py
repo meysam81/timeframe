@@ -351,6 +351,18 @@ def test_batch_timeframe_muliply_two_instances_successfully():
     assert btf3.duration == (tf1 + tf2 + tf3).duration
 
 
+def test_batch_intersection_keeps_only_the_identical_span():
+    start = datetime(2021, 1, 18, 10)
+    hour = timedelta(hours=1)
+    shared = TimeFrame(start, start + hour)
+    left = BatchTimeFrame([TimeFrame(start - 2 * hour, start - hour), shared])
+    right = BatchTimeFrame(
+        [TimeFrame(start, start + hour), TimeFrame(start + 2 * hour, start + 3 * hour)]
+    )
+
+    assert list(left * right) == [shared]
+
+
 def test_batch_timeframe_multiply_with_timeframe_successfully():
     tf1 = TimeFrame(datetime(2021, 1, 18, 10), datetime(2021, 1, 18, 11))
     tf2 = TimeFrame(datetime(2021, 1, 18, 12), datetime(2021, 1, 18, 14))
