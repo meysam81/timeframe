@@ -328,6 +328,15 @@ def test_timeframe_multiply_gives_accurate_overlap():
     assert assertion.duration == expected.duration
 
 
+def test_identical_timeframes_intersect_in_the_full_span():
+    start = datetime(2021, 1, 17, 10)
+    end = start + timedelta(hours=1)
+    result = TimeFrame(start, end) * TimeFrame(start, end)
+
+    assert isinstance(result, TimeFrame)
+    assert (result.start, result.end) == (start, end)
+
+
 def test_timeframe_multiply_without_overlap_gives_empty():
     tf1 = TimeFrame(datetime(2021, 1, 17, 10), datetime(2021, 1, 17, 11))
     tf2 = TimeFrame(datetime(2021, 1, 16, 22), datetime(2021, 1, 17, 9))
@@ -363,6 +372,15 @@ def test_timeframe_multiply_with_batch_timeframe_gives_accurate_result():
 
 
 # ======================= Summation ============================
+def test_identical_timeframes_merge_into_one_span():
+    start = datetime(2021, 1, 17, 10)
+    end = start + timedelta(hours=1)
+    result = TimeFrame(start, end) + TimeFrame(start, end)
+
+    assert isinstance(result, TimeFrame)
+    assert (result.start, result.end) == (start, end)
+
+
 def test_timeframe_add_with_overlap_gives_accurate_summation():
     tf1 = TimeFrame(datetime(2021, 1, 17, 10), datetime(2021, 1, 17, 11))
     tf2 = TimeFrame(datetime(2021, 1, 16, 22), datetime(2021, 1, 17, 12))

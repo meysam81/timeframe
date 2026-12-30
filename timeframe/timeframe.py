@@ -289,12 +289,7 @@ class TimeFrame(BaseTimeFrame):
         if isinstance(tf, _Empty):
             return False
 
-        return (
-            self.start < tf.start < self.end
-            or self.start < tf.end < self.end
-            or tf.start < self.start < tf.end
-            or tf.start < self.end < tf.end
-        )
+        return self.start < tf.end and tf.start < self.end
 
     def _has_negligible_difference(self, tf: "TimeFrame") -> bool:
         return self.start == tf.end or self.end == tf.start
