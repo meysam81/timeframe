@@ -46,6 +46,23 @@ def test_batch_timeframe_initialize_with_duplicate_timeframes_successfully():
     assert btf.len_timeframes == len(unique_tfs)
 
 
+def test_batch_timeframe_preserves_one_shot_inputs(empty_timeframe):
+    first = TimeFrame(datetime(2021, 1, 17, 9), datetime(2021, 1, 17, 10))
+    last = TimeFrame(datetime(2021, 1, 17, 12), datetime(2021, 1, 17, 14))
+    frames = [last, empty_timeframe, first, first]
+
+    for source in (iter(frames), (frame for frame in frames)):
+        batch = BatchTimeFrame(source)
+        assert list(batch) == [first, last]
+        assert batch.duration == 3 * 3600
+
+
+def test_batch_timeframe_rejects_invalid_iterator_elements():
+    frame = TimeFrame(datetime(2021, 1, 17, 9), datetime(2021, 1, 17, 10))
+    with pytest.raises(TypeError, match="Every iterable element"):
+        BatchTimeFrame(iter([frame, None]))
+
+
 def test_batch_timeframe_initialize_wrong_type_raises_type_error():
     with pytest.raises(TypeError):
         BatchTimeFrame(1)
