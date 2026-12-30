@@ -52,14 +52,16 @@ class BatchTimeFrame(BaseTimeFrame):
         if not isinstance(time_frames, Iterable):
             raise TypeError(f"{time_frames} should be an iterable")
 
-        if not all(map(self._is_timeframe_or_empty, time_frames)):
-            raise TypeError("Every iterable element should be a BaseTimeFrame")
+        frames = set()
+        for frame in time_frames:
+            if not self._is_timeframe_or_empty(frame):
+                raise TypeError("Every iterable element should be a BaseTimeFrame")
+            if isinstance(frame, TimeFrame):
+                frames.add(frame)
 
         self.time_frames = []
-        for assertion in sorted(
-            set(tf for tf in time_frames if isinstance(tf, TimeFrame))
-        ):
-            self._extend(assertion)
+        for frame in sorted(frames):
+            self._extend(frame)
 
     def __eq__(self, btf: "BatchTimeFrame") -> bool:
         if not isinstance(btf, BatchTimeFrame):
